@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/blockrulessection.tsx","./src/components/emergencymodal.tsx","./src/components/routinesection.tsx","./src/components/settingssection.tsx","./src/services/dataservice.ts","./src/services/defaults.ts","./src/services/firebase.ts"],"version":"5.9.3"}

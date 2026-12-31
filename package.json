@@ -1,0 +1,14 @@
+{
+  "name": "meu-dia",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=apps/web run build",
+    "typecheck": "npm --workspace=apps/web run typecheck"
+  }
+}
