@@ -43,6 +43,23 @@ function writeLocal<T>(key: string, value: T): void {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+/** Remove campos `undefined` recursivamente porque o Firestore rejeita valores `undefined` no setDoc */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export interface DataSnapshot {
   tasks: RoutineTask[];
   rules: BlockRule[];
@@ -141,12 +158,13 @@ export class MeuDiaStore {
   }
 
   async saveTask(task: RoutineTask, allTasks: RoutineTask[]): Promise<RoutineTask[]> {
-    const next = allTasks.some((t) => t.id === task.id)
-      ? allTasks.map((t) => (t.id === task.id ? task : t))
-      : [...allTasks, task];
+    const cleanTask = stripUndefined(task);
+    const next = allTasks.some((t) => t.id === cleanTask.id)
+      ? allTasks.map((t) => (t.id === cleanTask.id ? cleanTask : t))
+      : [...allTasks, cleanTask];
 
     if (this.useCloud && db) {
-      await setDoc(doc(db, `users/${this.uid}/tasks/${task.id}`), task);
+      await setDoc(doc(db, `users/${this.uid}/tasks/${cleanTask.id}`), cleanTask);
     } else {
       writeLocal(STORAGE_KEYS.tasks, next);
     }
@@ -164,12 +182,13 @@ export class MeuDiaStore {
   }
 
   async saveRule(rule: BlockRule, allRules: BlockRule[]): Promise<BlockRule[]> {
-    const next = allRules.some((r) => r.id === rule.id)
-      ? allRules.map((r) => (r.id === rule.id ? rule : r))
-      : [...allRules, rule];
+    const cleanRule = stripUndefined(rule);
+    const next = allRules.some((r) => r.id === cleanRule.id)
+      ? allRules.map((r) => (r.id === cleanRule.id ? cleanRule : r))
+      : [...allRules, cleanRule];
 
     if (this.useCloud && db) {
-      await setDoc(doc(db, `users/${this.uid}/blockRules/${rule.id}`), rule);
+      await setDoc(doc(db, `users/${this.uid}/blockRules/${cleanRule.id}`), cleanRule);
     } else {
       writeLocal(STORAGE_KEYS.rules, next);
     }
@@ -190,9 +209,10 @@ export class MeuDiaStore {
     usage: AppUsageState,
     usageMap: Record<string, AppUsageState>
   ): Promise<Record<string, AppUsageState>> {
-    const next = { ...usageMap, [usage.ruleId]: usage };
+    const cleanUsage = stripUndefined(usage);
+    const next = { ...usageMap, [cleanUsage.ruleId]: cleanUsage };
     if (this.useCloud && db) {
-      await setDoc(doc(db, `users/${this.uid}/usage/${usage.ruleId}`), usage);
+      await setDoc(doc(db, `users/${this.uid}/usage/${cleanUsage.ruleId}`), cleanUsage);
     } else {
       writeLocal(STORAGE_KEYS.usage, next);
     }
@@ -200,20 +220,22 @@ export class MeuDiaStore {
   }
 
   async saveEmergencyConfig(config: EmergencyConfig): Promise<EmergencyConfig> {
+    const clean = stripUndefined(config);
     if (this.useCloud && db) {
-      await setDoc(doc(db, `users/${this.uid}/settings/emergencyConfig`), config);
+      await setDoc(doc(db, `users/${this.uid}/settings/emergencyConfig`), clean);
     } else {
-      writeLocal(STORAGE_KEYS.emergencyConfig, config);
+      writeLocal(STORAGE_KEYS.emergencyConfig, clean);
     }
-    return config;
+    return clean;
   }
 
   async saveEmergencyState(state: EmergencyState): Promise<EmergencyState> {
+    const clean = stripUndefined(state);
     if (this.useCloud && db) {
-      await setDoc(doc(db, `users/${this.uid}/settings/emergencyState`), state);
+      await setDoc(doc(db, `users/${this.uid}/settings/emergencyState`), clean);
     } else {
-      writeLocal(STORAGE_KEYS.emergencyState, state);
+      writeLocal(STORAGE_KEYS.emergencyState, clean);
     }
-    return state;
+    return clean;
   }
 }

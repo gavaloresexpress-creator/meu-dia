@@ -52,6 +52,7 @@ export const App: React.FC = () => {
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
   const [skipLogin, setSkipLogin] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<RoutineTask[]>([]);
   const [rules, setRules] = useState<BlockRule[]>([]);
@@ -101,23 +102,43 @@ export const App: React.FC = () => {
   }, [store]);
 
   const handleSaveTask = async (task: RoutineTask) => {
-    const next = await store.saveTask(task, tasks);
-    setTasks(next);
+    try {
+      setSyncError(null);
+      const next = await store.saveTask(task, tasks);
+      setTasks(next);
+    } catch (err) {
+      setSyncError(`Erro ao salvar tarefa: ${(err as Error).message}`);
+    }
   };
 
   const handleDeleteTask = async (id: string) => {
-    const next = await store.deleteTask(id, tasks);
-    setTasks(next);
+    try {
+      setSyncError(null);
+      const next = await store.deleteTask(id, tasks);
+      setTasks(next);
+    } catch (err) {
+      setSyncError(`Erro ao excluir tarefa: ${(err as Error).message}`);
+    }
   };
 
   const handleSaveRule = async (rule: BlockRule) => {
-    const next = await store.saveRule(rule, rules);
-    setRules(next);
+    try {
+      setSyncError(null);
+      const next = await store.saveRule(rule, rules);
+      setRules(next);
+    } catch (err) {
+      setSyncError(`Erro ao salvar regra: ${(err as Error).message}`);
+    }
   };
 
   const handleDeleteRule = async (id: string) => {
-    const next = await store.deleteRule(id, rules);
-    setRules(next);
+    try {
+      setSyncError(null);
+      const next = await store.deleteRule(id, rules);
+      setRules(next);
+    } catch (err) {
+      setSyncError(`Erro ao excluir regra: ${(err as Error).message}`);
+    }
   };
 
   const handleStartSession = async (ruleId: string) => {
@@ -320,6 +341,20 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {syncError && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'rgba(239, 68, 68, 0.5)',
+            background: 'rgba(239, 68, 68, 0.12)',
+            color: '#fca5a5',
+            marginBottom: 16,
+          }}
+        >
+          {syncError}
+        </div>
+      )}
 
       <section className="grid-summary">
         <div className="stat-card">
