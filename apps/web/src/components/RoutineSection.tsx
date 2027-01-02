@@ -7,7 +7,7 @@ import {
   isTaskCompletedOnDate,
   isTaskScheduledForDate,
 } from '@meu-dia/shared';
-import { Check, Lock, Plus, Trash2 } from 'lucide-react';
+import { Calendar, Check, Lock, Plus, Trash2 } from 'lucide-react';
 import { CATEGORY_META } from '../services/defaults';
 
 interface RoutineSectionProps {
@@ -16,7 +16,25 @@ interface RoutineSectionProps {
   onDeleteTask: (id: string) => void;
 }
 
+type ViewMode = 'dia' | 'semana' | 'todas';
+
 const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+function parseLocalDate(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function formatDayHeading(date: Date, todayKey: string): string {
+  const key = getTodayKey(date);
+  const weekday = WEEKDAY_LABELS[date.getDay()];
+  const formatted = date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+  });
+  if (key === todayKey) return `Hoje — ${weekday} (${formatted})`;
+  return `${weekday} (${formatted})`;
+}
 
 export const RoutineSection: React.FC<RoutineSectionProps> = ({
   tasks,
@@ -26,6 +44,8 @@ export const RoutineSection: React.FC<RoutineSectionProps> = ({
   const today = new Date();
   const todayKey = getTodayKey(today);
 
+  const [viewMode, setViewMode] = useState<ViewMode>('dia');
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [filterCat, setFilterCat] = useState<TaskCategory | 'todas'>('todas');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<TaskCategory>('exercicios');
@@ -35,10 +55,28 @@ export const RoutineSection: React.FC<RoutineSectionProps> = ({
   const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [requiredForUnlock, setRequiredForUnlock] = useState(true);
 
-  const todayTasks = tasks
-    .filter((t) => isTaskScheduledForDate(t, today))
-    .filter((t) => (filterCat === 'todas' ? true : t.category === filterCat))
-    .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+  const selectedDate = parseLocalDate(selectedDateKey);
+
+  const filterAndSort = (list: RoutineTask[]) =>
+    list
+      .filter((t) => (filterCat === 'todas' ? true : t.category === filterCat))
+      .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+  const dayTasks = filterAndSort(
+    tasks.filter((t) => isTaskScheduledForDate(t, selectedDate))
+  );
+
+  const next7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    const key = getTodayKey(d);
+    return {
+      date: d,
+      key,
+      items: filterAndSort(tasks.filter((t) => isTaskScheduledForDate(t, d))),
+    };
+  });
+
+  const allTasksSorted = filterAndSort(tasks);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,12 +100,75 @@ export const RoutineSection: React.FC<RoutineSectionProps> = ({
     setTime('');
   };
 
-  const toggleTask = (task: RoutineTask) => {
-    const done = isTaskCompletedOnDate(task, todayKey);
+  const toggleTask = (task: RoutineTask, targetDateKey: string) => {
+    const done = isTaskCompletedOnDate(task, targetDateKey);
     const completedDates = done
-      ? task.completedDates.filter((d) => d !== todayKey)
-      : [...task.completedDates, todayKey];
+      ? task.completedDates.filter((d) => d !== targetDateKey)
+      : [...task.completedDates, targetDateKey];
     onSaveTask({ ...task, completedDates });
+  };
+
+  const formatRecurrenceLabel = (task: RoutineTask): string => {
+    if (task.recurrence === 'diaria') return 'Todos os dias';
+    if (task.recurrence === 'semanal') {
+      const days = (task.weekdays ?? []).map((d) => WEEKDAY_LABELS[d]).join(', ');
+      return days ? `Semanal: ${days}` : 'Semanal';
+    }
+    return task.date ? `Data: ${task.date}` : 'Data única';
+  };
+
+  const renderTaskRow = (task: RoutineTask, dateKeyForCheck?: string) => {
+    const checkKey = dateKeyForCheck ?? todayKey;
+    const done = isTaskCompletedOnDate(task, checkKey);
+    const cat = CATEGORY_META[task.category];
+    return (
+      <div key={`${task.id}-${checkKey}`} className={`task-item ${done ? 'done' : ''}`}>
+        <div className="task-left">
+          {dateKeyForCheck ? (
+            <button
+              type="button"
+              className={`task-check ${done ? 'checked' : ''}`}
+              onClick={() => toggleTask(task, checkKey)}
+              title={done ? 'Desmarcar' : 'Concluir tarefa'}
+            >
+              {done && <Check size={14} />}
+            </button>
+          ) : null}
+          <div>
+            <div className="task-title">{task.title}</div>
+            <div className="task-meta">
+              <span
+                style={{
+                  color: cat.color,
+                  background: cat.bg,
+                  padding: '1px 8px',
+                  borderRadius: 999,
+                  fontWeight: 600,
+                }}
+              >
+                {cat.label}
+              </span>
+              <span>{formatRecurrenceLabel(task)}</span>
+              {task.time && <span>Horário: {task.time}</span>}
+              {task.requiredForUnlock && (
+                <span style={{ color: '#fbbf24' }}>
+                  • Trava apps até concluir
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="btn"
+          onClick={() => onDeleteTask(task.id)}
+          title="Excluir"
+        >
+          <Trash2 size={15} />
+        </button>
+      </div>
+    );
   };
 
   const toggleWeekday = (day: number) => {
@@ -202,80 +303,139 @@ export const RoutineSection: React.FC<RoutineSectionProps> = ({
 
       <div className="card">
         <div className="card-header">
-          <h2>Rotina de Hoje ({todayKey})</h2>
-          <div className="pill-group">
-            <button
-              className={`pill ${filterCat === 'todas' ? 'active' : ''}`}
-              onClick={() => setFilterCat('todas')}
-            >
-              Todas
-            </button>
-            {Object.entries(CATEGORY_META).map(([key, meta]) => (
+          <h2>
+            {viewMode === 'dia' &&
+              `Agenda: ${formatDayHeading(selectedDate, todayKey)}`}
+            {viewMode === 'semana' && 'Próximos 7 dias'}
+            {viewMode === 'todas' && `Todas as Tarefas & Eventos (${allTasksSorted.length})`}
+          </h2>
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <div className="pill-group">
               <button
-                key={key}
-                className={`pill ${filterCat === key ? 'active' : ''}`}
-                onClick={() => setFilterCat(key as TaskCategory)}
+                type="button"
+                className={`pill ${viewMode === 'dia' ? 'active' : ''}`}
+                onClick={() => setViewMode('dia')}
               >
-                {meta.label}
+                Por Dia
               </button>
-            ))}
+              <button
+                type="button"
+                className={`pill ${viewMode === 'semana' ? 'active' : ''}`}
+                onClick={() => setViewMode('semana')}
+              >
+                Próximos 7 dias
+              </button>
+              <button
+                type="button"
+                className={`pill ${viewMode === 'todas' ? 'active' : ''}`}
+                onClick={() => setViewMode('todas')}
+              >
+                Todas cadastradas
+              </button>
+            </div>
+
+            {viewMode === 'dia' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Calendar size={15} color="#94a3b8" />
+                <input
+                  type="date"
+                  value={selectedDateKey}
+                  onChange={(e) => setSelectedDateKey(e.target.value || todayKey)}
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: '5px 9px',
+                    fontSize: '0.85rem',
+                  }}
+                />
+                {selectedDateKey !== todayKey && (
+                  <button
+                    type="button"
+                    className="pill"
+                    onClick={() => setSelectedDateKey(todayKey)}
+                  >
+                    Ir para Hoje
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="task-list">
-          {todayTasks.length === 0 && (
-            <p className="muted">Nenhuma tarefa agendada para este filtro hoje.</p>
-          )}
-          {todayTasks.map((task) => {
-            const done = isTaskCompletedOnDate(task, todayKey);
-            const cat = CATEGORY_META[task.category];
-            return (
-              <div key={task.id} className={`task-item ${done ? 'done' : ''}`}>
-                <div className="task-left">
-                  <button
-                    type="button"
-                    className={`task-check ${done ? 'checked' : ''}`}
-                    onClick={() => toggleTask(task)}
-                    title={done ? 'Desmarcar' : 'Concluir tarefa'}
-                  >
-                    {done && <Check size={14} />}
-                  </button>
-                  <div>
-                    <div className="task-title">{task.title}</div>
-                    <div className="task-meta">
-                      <span
-                        style={{
-                          color: cat.color,
-                          background: cat.bg,
-                          padding: '1px 8px',
-                          borderRadius: 999,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {cat.label}
-                      </span>
-                      {task.time && <span>Horário: {task.time}</span>}
-                      {task.requiredForUnlock && (
-                        <span style={{ color: '#fbbf24' }}>
-                          • Trava apps até concluir
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onDeleteTask(task.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            );
-          })}
+        <div className="pill-group" style={{ marginBottom: 14 }}>
+          <button
+            className={`pill ${filterCat === 'todas' ? 'active' : ''}`}
+            onClick={() => setFilterCat('todas')}
+          >
+            Todas
+          </button>
+          {Object.entries(CATEGORY_META).map(([key, meta]) => (
+            <button
+              key={key}
+              className={`pill ${filterCat === key ? 'active' : ''}`}
+              onClick={() => setFilterCat(key as TaskCategory)}
+            >
+              {meta.label}
+            </button>
+          ))}
         </div>
+
+        {viewMode === 'dia' && (
+          <div className="task-list">
+            {dayTasks.length === 0 && (
+              <p className="muted">
+                Nenhuma tarefa ou evento agendado para este dia neste filtro.
+              </p>
+            )}
+            {dayTasks.map((task) => renderTaskRow(task, selectedDateKey))}
+          </div>
+        )}
+
+        {viewMode === 'semana' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {next7Days.map((day) => (
+              <div key={day.key}>
+                <div
+                  style={{
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    color: day.key === todayKey ? '#818cf8' : 'var(--text)',
+                    marginBottom: 8,
+                  }}
+                >
+                  {formatDayHeading(day.date, todayKey)}
+                </div>
+                <div className="task-list">
+                  {day.items.length === 0 ? (
+                    <p className="muted" style={{ margin: '2px 0 4px' }}>
+                      Sem tarefas agendadas.
+                    </p>
+                  ) : (
+                    day.items.map((task) => renderTaskRow(task, day.key))
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {viewMode === 'todas' && (
+          <div className="task-list">
+            {allTasksSorted.length === 0 && (
+              <p className="muted">Nenhuma tarefa cadastrada neste filtro.</p>
+            )}
+            {allTasksSorted.map((task) => renderTaskRow(task))}
+          </div>
+        )}
       </div>
     </div>
   );
