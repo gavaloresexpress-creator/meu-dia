@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-native",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@meu-dia/shared": ["../../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["src", "index.ts", "../../packages/shared/src"]
+}
