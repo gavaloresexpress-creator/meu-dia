@@ -172,7 +172,7 @@ export const BlockRulesSection: React.FC<BlockRulesSectionProps> = ({
               />
             </div>
 
-            <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="field field-wide">
               <label>Domínios Web (separados por vírgula)</label>
               <input
                 type="text"
@@ -355,7 +355,7 @@ export const BlockRulesSection: React.FC<BlockRulesSectionProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div className="rule-actions">
                   <span
                     className={`status-chip ${
                       evaluation.isBlocked ? 'blocked' : 'allowed'

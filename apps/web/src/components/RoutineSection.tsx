@@ -85,7 +85,7 @@ export const RoutineSection: React.FC<RoutineSectionProps> = ({
 
         <form onSubmit={handleCreate}>
           <div className="form-grid">
-            <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="field field-wide">
               <label>Descrição</label>
               <input
                 type="text"

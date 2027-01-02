@@ -13,9 +13,11 @@ import {
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
 import {
@@ -36,6 +38,7 @@ import { RoutineSection } from './components/RoutineSection';
 import { BlockRulesSection } from './components/BlockRulesSection';
 import { SettingsSection } from './components/SettingsSection';
 import { EmergencyModal } from './components/EmergencyModal';
+import { LoginScreen } from './components/LoginScreen';
 
 type Tab = 'rotina' | 'bloqueios' | 'config';
 
@@ -46,6 +49,8 @@ export const App: React.FC = () => {
 
   const [uid, setUid] = useState<string>('local-user');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
+  const [skipLogin, setSkipLogin] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<RoutineTask[]>([]);
@@ -67,14 +72,19 @@ export const App: React.FC = () => {
   // Auth listener (se Firebase estiver configurado)
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
+    getRedirectResult(auth).catch((err) => {
+      setAuthError((err as Error).message);
+    });
     return onAuthStateChanged(auth, (user) => {
       if (user) {
         setUid(user.uid);
         setUserEmail(user.email);
+        setSkipLogin(false);
       } else {
         setUid('local-user');
         setUserEmail(null);
       }
+      setAuthReady(true);
     });
   }, []);
 
@@ -185,6 +195,70 @@ export const App: React.FC = () => {
     setEmergencyState(saved);
     setShowEmergency(false);
   };
+
+  const handleSignInGoogle = async () => {
+    if (!auth) return;
+    setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+        await signInWithRedirect(auth, provider);
+      } else {
+        setAuthError((err as Error).message);
+      }
+    }
+  };
+
+  const handleSignInEmail = async (email: string, pass: string) => {
+    if (!auth) return;
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email, pass);
+    } catch (err) {
+      setAuthError((err as Error).message);
+    }
+  };
+
+  const handleSignUpEmail = async (email: string, pass: string) => {
+    if (!auth) return;
+    setAuthError(null);
+    try {
+      await createUserWithEmailAndPassword(auth, email, pass);
+    } catch (err) {
+      setAuthError((err as Error).message);
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <p className="muted">Carregando sua conta...</p>
+      </div>
+    );
+  }
+
+  if (uid === 'local-user' && !skipLogin) {
+    return (
+      <LoginScreen
+        isFirebaseConfigured={isFirebaseConfigured}
+        onSignInGoogle={handleSignInGoogle}
+        onSignIn={handleSignInEmail}
+        onSignUp={handleSignUpEmail}
+        onContinueLocal={() => setSkipLogin(true)}
+        authError={authError}
+      />
+    );
+  }
 
   const today = new Date(nowMs);
   const todayKey = getTodayKey(today);
@@ -340,37 +414,13 @@ export const App: React.FC = () => {
           }}
           userEmail={userEmail}
           authError={authError}
-          onSignInGoogle={async () => {
-            if (!auth) return;
-            setAuthError(null);
-            try {
-              const provider = new GoogleAuthProvider();
-              await signInWithPopup(auth, provider);
-            } catch (err) {
-              setAuthError((err as Error).message);
-            }
-          }}
-          onSignIn={async (email, pass) => {
-            if (!auth) return;
-            setAuthError(null);
-            try {
-              await signInWithEmailAndPassword(auth, email, pass);
-            } catch (err) {
-              setAuthError((err as Error).message);
-            }
-          }}
-          onSignUp={async (email, pass) => {
-            if (!auth) return;
-            setAuthError(null);
-            try {
-              await createUserWithEmailAndPassword(auth, email, pass);
-            } catch (err) {
-              setAuthError((err as Error).message);
-            }
-          }}
+          onSignInGoogle={handleSignInGoogle}
+          onSignIn={handleSignInEmail}
+          onSignUp={handleSignUpEmail}
           onSignOut={async () => {
             if (!auth) return;
             await signOut(auth);
+            setSkipLogin(false);
           }}
         />
       )}
